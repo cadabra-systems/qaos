@@ -1,5 +1,7 @@
 #include "SortFilterProxyModel.hpp"
 
+#include <QSequentialIterable>
+
 namespace Qaos {
 	SortFilterProxyModel::SortFilterProxyModel(QObject* parent)
 	:
@@ -93,11 +95,6 @@ namespace Qaos {
 		emit patternChanged();
 	}
 
-	void SortFilterProxyModel::addRole(DynamicRole* role)
-	{
-		onRoleListResized(true);
-	}
-
 	bool SortFilterProxyModel::setData(const QModelIndex& index, const QVariant& value, int role)
 	{
 		if (role == std::clamp(role, MaxDataRole - _role_list.length(), MaxDataRole)) {
@@ -107,6 +104,34 @@ namespace Qaos {
 		} else {
 			return QSortFilterProxyModel::setData(index, value, role);
 		}
+	}
+
+	void SortFilterProxyModel::addRole(DynamicRole* role)
+	{
+		onRoleListResized(true);
+	}
+
+	bool SortFilterProxyModel::filterAcceptsRow(int source_row, const QModelIndex& source_parent) const
+	{
+		const QRegularExpression filter_regular_expression(filterRegularExpression());
+		const QVariant value(sourceModel()->data(sourceModel()->index(source_row, filterKeyColumn(), source_parent), filterRole()));
+		if (
+			QMetaType::QString == value.typeId()
+			||
+			QMetaType::QByteArray == value.typeId()
+			||
+			!value.canView<QSequentialIterable>()
+			||
+			filter_regular_expression.pattern().isEmpty()
+		) {
+			return QSortFilterProxyModel::filterAcceptsRow(source_row, source_parent);
+		}
+		for (const QVariant& element : value.value<QSequentialIterable>()) {
+			if (element.toString().contains(filter_regular_expression)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void SortFilterProxyModel::onRoleListResized(bool increase)

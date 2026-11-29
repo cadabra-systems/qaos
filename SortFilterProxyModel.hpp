@@ -44,11 +44,6 @@ namespace Qaos {
 		QHash<int, QByteArray> _role_hash;
 	/** @} */
 
-	/** @name Factories*/
-	/** @{ */
-	public:
-	/** @} */
-
 	/** @name Procedures */
 	/** @{ */
 	protected:
@@ -77,9 +72,15 @@ namespace Qaos {
 		Q_INVOKABLE void setSource(QAbstractItemModel* model);
 		Q_INVOKABLE void setPattern(const QString& pattern);
 
-		void addRole(DynamicRole* role);
-
 		virtual bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override;
+
+		void addRole(DynamicRole* role);
+	/** @} */
+
+	/** @name Hooks */
+	/** @{ */
+	protected:
+		virtual bool filterAcceptsRow(int source_row, const QModelIndex& source_parent) const override;
 	/** @} */
 
 	/** @{ */
