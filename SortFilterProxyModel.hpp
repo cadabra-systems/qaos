@@ -13,6 +13,11 @@ namespace Qaos {
 }
 
 namespace Qaos {
+	/**
+	 * @brief QSortFilterProxyModel для QML: filterPattern и динамические роли roleList
+	 * @note filterPattern вида ^…$ — регулярное выражение, со * — шаблон, иначе подстрока
+	 * @note Роль-коллекцию (QSet, QStringList, QVariantList) фильтр сверяет поэлементно: строка проходит, если образцу ответил хоть один элемент
+	 */
 	class SortFilterProxyModel : public QSortFilterProxyModel
 	{
 	/** @name Qroperties */
