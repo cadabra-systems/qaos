@@ -11,13 +11,29 @@
 #include <QObject>
 
 #include <QFile>
-#include <QTextStream>
 #include <QMessageLogContext>
 #include <QtGlobal>
 
+#include <atomic>
+
 namespace Qaos {
+	/**
+	 * @brief Журнал приложения: обработчик сообщений Qt пишет их в файл и раздаёт сигналами
+	 * @note Пишут все потоки сразу: сообщение уходит одним write(2) в дескриптор с O_APPEND, ядро дописывает его целиком, и общего буфера у потоков нет
+	 */
 	class LogRegister : public QObject
 	{
+	/** @name Classes */
+	/** @{ */
+	public:
+		enum class FileFormat
+		{
+			None = 0,
+			Text = 'T',
+			CSV = 'C'
+		};
+	/** @} */
+
 	/** @name Qroperties */
 	/** @{ */
 	Q_OBJECT
@@ -31,7 +47,12 @@ namespace Qaos {
 
 	/** @name Statics */
 	/** @{ */
-	public:
+	private:
+		static QtMessageHandler SystemMessageHandler;
+		static void CustomMessageHandler(QtMsgType type, const QMessageLogContext& context, const QString& message);
+		static void NullFile(int file_descriptor, QtMsgType type, const QMessageLogContext& context, const QString& message);
+		static void TextFile(int file_descriptor, QtMsgType type, const QMessageLogContext& context, const QString& message);
+		static void CSVFile(int file_descriptor, QtMsgType type, const QMessageLogContext& context, const QString& message);
 	/** @} */
 
 	/** @name Constructors*/
@@ -44,14 +65,15 @@ namespace Qaos {
 	/** @name Properties */
 	/** @{ */
 	public:
-		QFile _file;
-		QTextStream _stream;
+		QString _file_name;
+		std::atomic<int> _file_descriptor;
+		std::atomic<void (*)(int, QtMsgType, const QMessageLogContext&, const QString&)> _file_function;
 	/** @} */
 
 	/** @name Procedures */
 	/** @{ */
 	public:
-		bool open(const QString& filename);
+		bool open(const QString& file_name, FileFormat file_format = FileFormat::Text);
 		bool close();
 		void filter(QtMsgType type);
 		bool dump(QFile& file);

@@ -6,16 +6,73 @@
 
 #include "LogRegister.hpp"
 
+#include <QThread>
+#include <QDateTime>
 #include <QtCore/qdebug.h>
 #include <QLoggingCategory>
 
+#include <fcntl.h>
+#include <unistd.h>
+
 namespace Qaos {
-	void CustomMessageHandler(QtMsgType type, const QMessageLogContext& context, const QString& message)
+	QtMessageHandler LogRegister::SystemMessageHandler = qInstallMessageHandler(&LogRegister::CustomMessageHandler);
+
+	void LogRegister::CustomMessageHandler(QtMsgType type, const QMessageLogContext& context, const QString& message)
 	{
-		LogRegister::GlobalInstance()->put(type, context, message);
+		GlobalInstance()->put(type, context, message);
 	}
 
-	QtMessageHandler SystemMessageHandler = qInstallMessageHandler(&CustomMessageHandler);
+	void LogRegister::NullFile(int, QtMsgType, const QMessageLogContext&, const QString&)
+	{
+
+	}
+
+	void LogRegister::TextFile(int file_descriptor, QtMsgType, const QMessageLogContext& context, const QString& message)
+	{
+		QByteArray line(message.toUtf8());
+		if (context.function) {
+			line.append(" in ").append(context.function);
+		}
+		if (context.file) {
+			line.append(" at ").append(context.file).append(':').append(QByteArray::number(context.line));
+		}
+		line.append('\n');
+		::write(file_descriptor, line.constData(), line.size());
+	}
+
+	void LogRegister::CSVFile(int file_descriptor, QtMsgType type, const QMessageLogContext& context, const QString& message)
+	{
+		const auto quote([](QByteArray field) -> QByteArray { return field.replace('"', "\"\"").prepend('"').append('"'); });
+
+		QByteArray line(QByteArray::number(QDateTime::currentMSecsSinceEpoch()));
+		line.append(';').append(QByteArray::number(reinterpret_cast<quintptr>(QThread::currentThreadId()), 16)).append(';');
+		switch (type)
+		{
+			case QtDebugMsg:
+				line.append('D');
+				break;
+
+			case QtInfoMsg:
+				line.append('I');
+				break;
+
+			case QtWarningMsg:
+				line.append('W');
+				break;
+
+			case QtCriticalMsg:
+				line.append('C');
+				break;
+
+			case QtFatalMsg:
+				line.append('F');
+				break;
+		}
+		line.append(';').append(quote(context.function));
+		line.append(';').append(quote(context.file)).append(';').append(QByteArray::number(context.line));
+		line.append(';').append(quote(message.toUtf8())).append('\n');
+		::write(file_descriptor, line.constData(), line.size());
+	}
 
 	LogRegister* LogRegister::GlobalInstance()
 	{
@@ -27,31 +84,44 @@ namespace Qaos {
 	:
 		QObject(nullptr),
 
-		_stream(&_file)
+		_file_descriptor(-1),
+		_file_function(&NullFile)
 	{
 	}
 
 	LogRegister::~LogRegister()
 	{
-		_file.close();
+		/// @note Дескриптор не закрывается: потоки, пишущие при выходе, потеряли бы последние строки или попали бы в чужой файл с тем же номером
 	}
 
-	bool LogRegister::open(const QString& filename)
+	bool LogRegister::open(const QString& file_name, FileFormat file_format)
 	{
-		if (_file.isOpen()) {
+		if (_file_descriptor >= 0) {
 			return false;
 		}
-		_file.setFileName(filename);
-		return _file.open(QFile::WriteOnly | QFile::Append) && _file.isWritable() && (_stream.resetStatus(), true);
+		switch (file_format) {
+			case FileFormat::Text:
+				_file_function = &TextFile;
+				break;
+
+			case FileFormat::CSV:
+				_file_function = &CSVFile;
+				break;
+
+			default:
+				_file_function = &NullFile;
+				break;
+		} if (FileFormat::None == file_format) {
+			return true;
+		}
+		_file_name = file_name;
+		return (_file_descriptor = ::open(QFile::encodeName(file_name).constData(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644)) >= 0;
 	}
 
 	bool LogRegister::close()
 	{
-		if (!_file.isOpen()) {
-			return false;
-		}
-		_file.close();
-		return !_file.isOpen();
+		const int descriptor(_file_descriptor.exchange(-1));
+		return descriptor >= 0 && 0 == ::close(descriptor);
 	}
 
 	void LogRegister::filter(QtMsgType type)
@@ -65,25 +135,22 @@ namespace Qaos {
 
 	bool LogRegister::dump(QFile& file)
 	{
-		if (!_file.isOpen()) {
+		if (_file_descriptor < 0) {
 			return false;
 		} else if (file.fileName().isEmpty()) {
-			_file.close();
-			_file.open(QFile::WriteOnly | QFile::Truncate);
+			::ftruncate(_file_descriptor, 0);
 			return false;
 		} else if (!file.isOpen()) {
 			return false;
 		}
-		file.close();
-		const QString filename(file.fileName());
-		file.remove();
-		_file.flush();
-		_file.close();
-		if (_file.rename(filename)) {
-			file.open(QFile::ReadOnly);
+		/// @note Копия, а не переименование: заменить файл под пишущими потоками нельзя. Строки, дописанные между копированием и усечением, теряются
+		QFile log(_file_name);
+		if (!log.open(QFile::ReadOnly)) {
+			return false;
 		}
-		_file.open(QFile::WriteOnly | QFile::Append);
-		return true;
+		file.write(log.readAll());
+		::ftruncate(_file_descriptor, 0);
+		return file.seek(0);
 	}
 
 	void LogRegister::put(QtMsgType type, const QMessageLogContext& context, const QString& message)
@@ -91,15 +158,8 @@ namespace Qaos {
 		if (SystemMessageHandler) {
 			SystemMessageHandler(type, context, message);
 		}
-		/// @todo Optional
-		_stream <<  message;
-		if (context.function) {
-			_stream << " in " << context.function;
-		}
-		if (context.file) {
-			_stream << " at " << context.file << ":" << context.line;
-		}
-		_stream << Qt::endl;
+
+		_file_function.load(std::memory_order_relaxed)(_file_descriptor.load(std::memory_order_relaxed), type, context, message);
 
 		/// @??? Qt::DirectConnection
 		switch (type)
