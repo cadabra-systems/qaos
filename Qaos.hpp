@@ -8,6 +8,7 @@
 
 #include "VariantItemModel.hpp"
 #include "SortFilterProxyModel.hpp"
+#include "MIMEDatabase.hpp"
 #include "ObjectPathModel.hpp"
 #include "ObjectTreeModel.hpp"
 

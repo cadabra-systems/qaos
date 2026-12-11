@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+	<!-- стандартные схемы без пути (RFC 6068, 3966, 5724): типа у адреса нет, но его открывает система; схемы с путём (ftp:) - по расширению -->
+	<mime-type type="x-scheme-handler/mailto">
+		<comment>Email address</comment>
+		<glob pattern="mailto:*"/>
+	</mime-type>
+	<mime-type type="x-scheme-handler/tel">
+		<comment>Telephone number</comment>
+		<glob pattern="tel:*"/>
+	</mime-type>
+	<mime-type type="x-scheme-handler/sms">
+		<comment>SMS recipient</comment>
+		<glob pattern="sms:*"/>
+	</mime-type>
+</mime-info>

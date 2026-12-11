@@ -28,6 +28,7 @@ namespace Qaos {
 	:
 		QObject(parent)
 	{
+		QML::TypeId("Qaos", "MIMEDatabase", 0, 1, true);
 		QML::TypeId("Qaos", "Range", 0, 1, true);
 		QML::TypeId("Qaos", "DynamicRole", 0, 1, true);
 		QML::TypeId("Qaos", "ObjectList", 0, 1, true);
@@ -35,6 +36,9 @@ namespace Qaos {
 		QML::TypeId("Qaos", "SortFilterProxyModel", 0, 1, true);
 		QML::TypeId("Qaos", "ObjectPathModel", 0, 1, true);
 		QML::TypeId("Qaos", "ObjectTreeModel", 0, 1, true);
+
+		/// @note QMimeType в роли модели: фильтр QSortFilterProxyModel сравнивает toString(), то есть имя типа
+		QMetaType::registerConverter<QMimeType, QString>(&QMimeType::name);
 	}
 
 	Qaos::~Qaos()

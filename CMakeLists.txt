@@ -22,6 +22,8 @@ qt_add_library(
 		${CMAKE_CURRENT_SOURCE_DIR}/LogRegister.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/MakeDateTime.hpp
 		${CMAKE_CURRENT_SOURCE_DIR}/MakeUnique.hpp
+		${CMAKE_CURRENT_SOURCE_DIR}/MIMEDatabase.hpp
+		${CMAKE_CURRENT_SOURCE_DIR}/MIMEDatabase.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/NaturalSort.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/NaturalSort.hpp
 		${CMAKE_CURRENT_SOURCE_DIR}/NetworkAccessManager.hpp
@@ -71,6 +73,16 @@ queen_add_qml_module(
 
 			URI Qaos
 			VERSION 0.1
+)
+
+# @note Каталог :/qt-project.org/qmime/packages общий для всех расширений, имя в нём - по расширению
+set_source_files_properties(MIME.xml PROPERTIES QT_RESOURCE_ALIAS Qaos.xml)
+qt_add_resources(
+		Qaos "QaosMIME"
+
+		PREFIX "/qt-project.org/qmime/packages"
+		FILES
+			MIME.xml
 )
 
 add_subdirectory(QtQuick)
